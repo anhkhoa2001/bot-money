@@ -7,7 +7,7 @@ from telegram import Update
 from telegram.ext import Application, CommandHandler, MessageHandler, filters
 
 from categorizer import categorize
-from database import get_monthly_expenses, init_db, insert_expense
+from database import clear_monthly_expenses, get_monthly_expenses, init_db, insert_expense
 from parser import parse_expense_message
 
 logging.basicConfig(format="%(asctime)s - %(levelname)s - %(message)s", level=logging.INFO)
@@ -25,6 +25,7 @@ HELP_MESSAGE = (
     "• `200K bánh mì`\n\n"
     "📊 *Lệnh khác:*\n"
     "/thongke — Xem thống kê tháng này\n"
+    "/clear — Xoá hết chi tiêu tháng này\n"
     "/help — Hướng dẫn đầy đủ\n\n"
     "⚠️ *Lưu ý:*\n"
     "• Số tiền tối thiểu: 1,000đ\n"
@@ -92,6 +93,26 @@ async def thongke_handler(update: Update, context) -> None:
     await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
 
 
+async def clear_handler(update: Update, context) -> None:
+    user_id = str(update.effective_user.id)
+    now = datetime.now()
+    year = now.year
+    month = now.month
+
+    try:
+        deleted = clear_monthly_expenses(DB_PATH, user_id, year, month)
+    except Exception as e:
+        logger.error("DB error in clear: %s", e)
+        await update.message.reply_text("❌ Lỗi hệ thống, thử lại sau")
+        return
+
+    if deleted == 0:
+        await update.message.reply_text("📊 Tháng này chưa có chi tiêu nào.")
+        return
+
+    await update.message.reply_text(f"🗑️ Đã xoá {deleted} khoản chi tiêu tháng {month}/{year}.")
+
+
 async def text_handler(update: Update, context) -> None:
     if not update.message or not update.message.text:
         return
@@ -135,6 +156,7 @@ def main() -> None:
     app.add_handler(CommandHandler("start", start_handler))
     app.add_handler(CommandHandler("help", help_handler))
     app.add_handler(CommandHandler("thongke", thongke_handler))
+    app.add_handler(CommandHandler("clear", clear_handler))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_handler))
 
     logger.info("Bot is ready")

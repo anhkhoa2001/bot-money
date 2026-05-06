@@ -61,3 +61,22 @@ def get_monthly_expenses(db_path: str, user_id: str, year: int, month: int) -> l
     conn.close()
     logger.info("Found %d expenses for user=%s %d-%02d", len(rows), user_id, year, month)
     return [dict(row) for row in rows]
+
+
+def clear_monthly_expenses(db_path: str, user_id: str, year: int, month: int) -> int:
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        DELETE FROM expenses
+        WHERE user_id = ?
+          AND strftime('%Y', created_at) = ?
+          AND strftime('%m', created_at) = ?
+        """,
+        (user_id, str(year), f"{month:02d}"),
+    )
+    deleted = cursor.rowcount
+    conn.commit()
+    conn.close()
+    logger.info("Cleared %d expenses for user=%s %d-%02d", deleted, user_id, year, month)
+    return deleted
